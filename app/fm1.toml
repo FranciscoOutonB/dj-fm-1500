@@ -1,6 +1,6 @@
 # DJ-FM 1500's build settings (fm1-base's tools/build.py: ../build.sh)
 name = "FOTONDECK"             # the build's files: fotondeck.fwsc
-id_prefix = "FM-1_3345"        # package identity (our own, 33 / 45 rpm; no other firmware on thefirmwarehub.com starts with it): dev FM-1_334500, releases FM-1_3345XXYYZZ
+id_prefix = "FM-1_3536"        # package identity (our own: D-J-F-M on a phone keypad; no other firmware on thefirmwarehub.com starts with it): dev FM-1_353600, releases FM-1_3536XXYYZZ
 usb_manufacturer = "Foton"
 usb_product = "DJ-FM 1500"
 title = "DJ-FM 1500"            # the name people see
