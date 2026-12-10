@@ -16,8 +16,12 @@
  * AU_JUMP_MS (a jump), the ring is cut and the decoder sent there; a little off, the speed is nudged. A loop set or
  * left cuts the ring a little ahead of the render, and the decoder takes up the new course from there.
  *
- * Positions inside are "stream samples": the decoder's output from the first frame, the track's 0 being AU_DELAY of
- * them in (the encoder's delay, from the LAME tag, as ffmpeg skips it). */
+ * Positions inside are "stream samples": the decoder's output from the first frame of sound. The track's 0 (rekordbox's,
+ * which its beat grid and cues count from) is that frame's first sample, the encoder's delay NOT taken off; but in a
+ * file with a valid LAME tag rekordbox counts the tag's frame too, so its 0 is a frame earlier (v->delay = -spf).
+ * Measured on a drive of 1555 tracks (the beats' onsets against PQTZ): LAME-tagged files 26 ms (1152 samples) from the
+ * rest (Lavc / Lavf / "Lame" / no tag), which sit at 0. Taking the LAME delay off, as ffmpeg does, played them 51 ms
+ * late against their grid. */
 
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_NO_SIMD
@@ -51,7 +55,8 @@ typedef struct {
     uint8_t reading, eof, dec_sync, lp_on, busy;
     fat_file_t f;
     uint32_t size, audio_off, audio_end; /* the file; its first frame of sound; the end (an ID3v1 tag off) */
-    uint32_t hz, spf, delay, nframes;    /* sample rate, samples a frame, AU_DELAY, frames (0: not known) */
+    uint32_t hz, spf, nframes;           /* sample rate, samples a frame, frames (0: not known) */
+    int32_t delay;                       /* the track's 0 in stream samples (0, or -spf: a LAME tag) */
     float fbytes;                        /* a frame's bytes, on average */
     uint8_t toc[100], has_toc;           /* a VBR file's table (Xing) */
     uint32_t xing_bytes;
@@ -200,7 +205,9 @@ static int au_feed(au_t *v)
         else if (room > 1024u)
             room -= (end + room) % 512u; /* to a sector's end: the next refill starts on one (one SCSI read, not three) */
         v->feeding = 1;
+        dg_where = WH_SOUND_RD;
         got = fat_read(&lib.fs, &v->f, end, v->in + v->in_n, room);
+        dg_where = WH_DECODE;
         v->feeding = 0;
         if (got <= 0)
             return -1;
@@ -376,8 +383,17 @@ static int au_head(au_t *v)
             }
             if (fl & 8u)
                 p += 4;
-            if (p + 24 <= fr + fsize && !memcmp(p, "LAME", 4))   /* the encoder's delay: as ffmpeg skips it */
-                v->delay = ((uint32_t)p[21] << 4 | (uint32_t)p[22] >> 4) + 529u;
+            if (p + 36 <= fr + fsize && !memcmp(p, "LAME", 4)) {   /* a LAME tag, its CRC right: rekordbox counts
+                                                                    * this frame as the track's first */
+                uint16_t c = 0;
+                const uint8_t *z;
+                int bit;
+                for (z = fr; z < p + 34; z++)
+                    for (c ^= *z, bit = 0; bit < 8; bit++)
+                        c = (uint16_t)(c & 1u ? (c >> 1) ^ 0xA001u : c >> 1);
+                if (c == (uint16_t)((uint16_t)p[34] << 8 | p[35]))
+                    v->delay = -(int32_t)v->spf;
+            }
             v->audio_off += fsize;       /* (the tag's frame has no sound) */
             if (v->xing_bytes > fsize)
                 v->xing_bytes -= fsize;
@@ -936,12 +952,17 @@ static void mt_render(au_t *v, int k, int32_t *lr, uint32_t n, uint32_t master_q
 static volatile struct {
     uint32_t skips[AU_VOICES];
     int32_t least[AU_VOICES];            /* frames */
-} au_dg = {{0}, {AU_RING, AU_RING}};
+    uint32_t why[WH_N], drops;           /* the skips by what the main loop was at; the times the sound stopped */
+    uint8_t dry[AU_VOICES];
+} au_dg = {{0}, {AU_RING, AU_RING}, {0}, 0, {0}};
 static void au_dg_reset(void)
 {
     int k;
     for (k = 0; k < AU_VOICES; k++)
-        au_dg.skips[k] = 0, au_dg.least[k] = AU_RING;
+        au_dg.skips[k] = 0, au_dg.least[k] = AU_RING, au_dg.dry[k] = 0;
+    for (k = 0; k < WH_N; k++)
+        au_dg.why[k] = 0;
+    au_dg.drops = 0;
 }
 /* voice k: its window's bytes ahead and its size (0: no voice) */
 static uint32_t au_dg_window(int k, uint32_t *cap)
@@ -967,8 +988,13 @@ static void au_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             continue;
         if (v->state == AU_READY && !v->eof) {   /* (the diagnostics: enough decoded for this render?) */
             int32_t ahead = (int32_t)(v->w - v->r);
-            if (ahead < (int32_t)n + 2)
+            if (ahead < (int32_t)n + 2) {
                 au_dg.skips[k]++;
+                au_dg.why[dg_where < WH_N ? dg_where : 0]++;
+                if (!au_dg.dry[k])
+                    au_dg.dry[k] = 1, au_dg.drops++;
+            } else
+                au_dg.dry[k] = 0;
             if (ahead < au_dg.least[k])
                 au_dg.least[k] = ahead;
         }

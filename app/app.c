@@ -363,7 +363,12 @@ static void au_idle(void);
 static struct {
     uint32_t reads, sectors, fails, read_ms, read_max, read_max_at;
     uint32_t loop_max, frames, since;
+    uint32_t slow[3];                    /* reads of 50 ms and over, 200, 500 */
 } dg;
+/* what the main loop is at (the render counts its skips by it: audio.c au_render) */
+enum { WH_ELSE, WH_SOUND_RD, WH_OTHER_RD, WH_DECODE, WH_DRAW, WH_NET, WH_N };
+static volatile uint8_t dg_where;
+static uint8_t wifi_parked;              /* the radio turned off for the decks (net_frame): off until the next start */
 static void dg_reset(void)
 {
     memset(&dg, 0, sizeof dg);
@@ -374,8 +379,15 @@ static void dg_reset(void)
 static int blk_read(void *ctx, uint32_t lba, uint32_t count, uint8_t *buf)
 {
     uint32_t t = plat_ms(), dt;
-    int r = blk_raw(ctx, lba, count, buf);
+    uint8_t was = dg_where;
+    int r;
+    if (was != WH_SOUND_RD)
+        dg_where = WH_OTHER_RD;
+    r = blk_raw(ctx, lba, count, buf);
+    dg_where = was;
     dt = plat_ms() - t;
+    if (dt >= 50u)
+        dg.slow[dt >= 500u ? 2 : dt >= 200u ? 1 : 0]++;
     au_idle();                           /* (the decks' frames decoded meanwhile: audio.c) */
     dg.reads++;
     dg.sectors += count;
@@ -2046,7 +2058,7 @@ static void input(void)
         if (e_sel)
             ui.set_row = clamp(ui.set_row + e_sel, 0, SET_ROWS - 1);
         if (down >> B_SEL & 1u)
-            app_say("WIFI", plat_wifi_scan() == 0 ? "LOOKING" : "NOT ON");
+            app_say("WIFI", plat_wifi_scan() == 0 ? "LOOKING" : wifi_parked ? "OFF: TURN THE FM-1 OFF AND ON" : "NOT ON");
         if (down >> B_SAVE & 1u) {
             if (ui.set_row == SR_SOURCE)
                 source_apply();
@@ -2696,6 +2708,18 @@ static void draw_diag(void)
     q = sput(put_int(sput(dg_txt[n], "READ FAILS "), (int32_t)dg.fails), "  SECTORS ");
     put_int(q, (int32_t)dg.sectors);
     dg_col[n++] = dg.fails ? C_RED : C_HI;
+    q = sput(put_int(sput(dg_txt[n], "SLOW READS 50MS "), (int32_t)dg.slow[0]), "  200 ");
+    q = sput(put_int(q, (int32_t)dg.slow[1]), "  500 ");
+    put_int(q, (int32_t)dg.slow[2]);
+    dg_col[n++] = dg.slow[1] || dg.slow[2] ? C_ORANGE : C_HI;
+    q = sput(put_int(sput(dg_txt[n], "DROPS "), (int32_t)au_dg.drops), " RD ");   /* the skips, by what the loop was at */
+    q = sput(put_int(q, (int32_t)au_dg.why[WH_SOUND_RD]), " LD ");
+    q = sput(put_int(q, (int32_t)au_dg.why[WH_OTHER_RD]), " DE ");
+    q = sput(put_int(q, (int32_t)au_dg.why[WH_DECODE]), " DR ");
+    q = sput(put_int(q, (int32_t)au_dg.why[WH_DRAW]), " NT ");
+    q = sput(put_int(q, (int32_t)au_dg.why[WH_NET]), " EL ");
+    put_int(q, (int32_t)au_dg.why[WH_ELSE]);
+    dg_col[n++] = au_dg.drops ? C_RED : C_HI;
     q = sput(put_int(sput(dg_txt[n], "LOOP MAX "), (int32_t)dg.loop_max), " MS   HEAP FREE ");
     sput(put_int(q, (int32_t)(heap_largest() / 1024u)), "K");
     dg_col[n++] = dg.loop_max >= 150u ? C_ORANGE : C_HI;
@@ -2717,7 +2741,7 @@ static void draw_diag(void)
     q = sput(put_int(sput(dg_txt[n], "LINK OUT "), (int32_t)lk_view.sent), "  IN ");
     sput(put_int(q, (int32_t)lk_view.heard), plat_wifi_ip() ? "" : "  (NO WIFI)");
     dg_col[n++] = C_DIM;
-    for (i = 0; i < 12; i += 3) {        /* three lines a strip (the canvas: 48 rows) */
+    for (i = 0; i < DG_LINES; i += 3) {  /* three lines a strip (the canvas: 48 rows) */
         int j;
         cv_begin(240, 48, C_BLACK);
         for (j = i; j < i + 3 && j < n; j++)
@@ -2829,6 +2853,21 @@ static void net_frame(void)
 {
     uint32_t ip = plat_wifi_ip();
     static uint32_t last_ip;
+    {   /* the radio with no network joined looks for its networks over and over, and each look takes the processor
+         * from the decks for up to 2 s (DIAG: LOOP MAX 1898 MS, the reads all under 14 ms): once a deck plays with no
+         * network it is turned off, and stays off until the next start. It is not turned on again here: that was
+         * tried (on 3 s after the decks stopped) and the FM-1 restarted twice in a minute, the heap by then cut up
+         * by the library and the decks. Not on the SETTINGS page: a network is being picked */
+        int k, playing = 0;
+        for (k = 0; k < dk.ndecks; k++)
+            playing |= dk.deck[k].playing;
+        if (!wifi_parked && playing && !ip && ui.page != PG_NET && plat_wifi_state() != WIFI_OFF &&
+            plat_wifi_state() != WIFI_ADDRESS) {
+            plat_wifi_on(0);
+            wifi_parked = 1;
+            app_say("WIFI OFF", "NO NETWORK: ON AGAIN AT THE NEXT START");
+        }
+    }
     if (ip != last_ip) {
         uint8_t mac[6] = {0x02, 0x46, 0x54, 0x4E, 0, 0};   /* locally administered, from the chip's id */
         const uint8_t *uid = plat_chip_uid();
@@ -2937,7 +2976,9 @@ void app_frame(void)
         dg.since = now;
     midi_drop();
     input();
+    dg_where = WH_NET;
     net_frame();
+    dg_where = WH_ELSE;
 #ifndef PLAT_HOST
     usbdev_frame();                      /* the hub's other devices: a MIDI controller's packets, ports plugged */
     if (ud.news) {                       /* what is on the hub now, said */
@@ -2950,7 +2991,9 @@ void app_frame(void)
     drive_frame();
     sync_step();
     end_step();
+    dg_where = WH_DECODE;
     au_step();
+    dg_where = WH_ELSE;
     ext_serve();
     sc_serve();
     mx_frame();
@@ -2976,6 +3019,7 @@ void app_frame(void)
     if (ui.redraw) {
         ui.redraw = 0;
         last_draw = now;
+        dg_where = WH_DRAW;
         if (ui.full)
             lcd_fill(0, 22, 240, 218, C_BLACK);
         draw_header();
@@ -2988,6 +3032,7 @@ void app_frame(void)
         else
             draw_net();
         ui.full = 0;
+        dg_where = WH_ELSE;
     }
 }
 

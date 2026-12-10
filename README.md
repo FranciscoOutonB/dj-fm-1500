@@ -36,6 +36,10 @@ players. `usbdisk FILE` in a script plugs a drive image in.
 - **WiFi**: SETTINGS page (GLO), the WIFI NETWORK row. SEL looks for networks, PRESET picks one, SAVE joins; a password is typed on the FM-1
   (SELECT the letter, OCT+ next, OCT- back, SAVE joins, HOME leaves). Over USB (when the port is not reading drives):
   `python3 base/tools/fm1_remote.py wifi join SSID PASSWORD`. Networks joined are kept (six).
+- **No network around**: a radio with no network joined keeps looking for its networks, and each look took the
+  processor from the decks (the sound skipped every couple of seconds). So once a deck plays with no network joined,
+  the radio is turned off ("WIFI OFF") and stays off until the FM-1 is turned off and on. Joined to a network it is
+  left on.
 - **Same network segment**: Pro DJ Link is broadcast. The FM-1, the players and the lighting computer must be on one
   subnet (one access point or the same LAN bridged into WiFi); a router between segments never passes the packets.
   Access points with "client isolation" / "AP isolation" block them too.
@@ -141,9 +145,12 @@ players. `usbdisk FILE` in a script plugs a drive image in.
 
 ## Known limits
 
-- **Sound from a USB drive can skip.** The FM-1's port is full speed (about 280 KB/s at best) and each deck keeps
-  under a second ahead; a stick that pauses for a second leaves a gap. The DIAG page (GLO twice) counts them. Some
-  sticks do better than others.
+- **Sound can still skip** when something keeps the processor for longer than the decks have decoded ahead (about
+  150 ms of sound, under a second of the file). The DIAG page (GLO twice) counts the skips and what the FM-1 was at
+  (`DROPS`: RD reading sound, LD other reads, DE decoding, DR drawing, NT the network, EL anything else) and the slow
+  reads. With WiFi joined to a network it has not been measured yet.
+- **The grid and the sound**: rekordbox counts a file with a valid LAME tag from one frame earlier than the others;
+  the decks follow that (measured against the beats of 80 tracks). Files from other encoders were not measured.
 - **One stereo output** (the FM-1's): no separate cue / headphones mix yet. A USB audio card as a second output is
   planned, not done.
 - Hot cues D-H of rekordbox (`PCO2`, in the `.EXT` file) are not read; hot cues and memory points set on the FM-1 are
