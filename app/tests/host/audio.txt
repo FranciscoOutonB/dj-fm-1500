@@ -1,0 +1,92 @@
+# The tracks' sound (audio.c): a track's MP3 from the drive (beeps on its grid's beats: tools/make_export.py --audio),
+# decoded and played with its deck, kept to the playhead through the pitch, a jump and a loop. The output in audio.wav
+# (tools/audio_check.py finds the beeps and compares them with the grid).
+wait 2600
+tap GLO
+turn SELECT 9
+turn PRESET 1
+tap SAVE
+turn SELECT -9
+tap HOME
+usbdisk app/build/disks/fat32_mbr.dmg
+wait 300
+expect lib 2
+tap HOME
+wait 100
+tap SAVE
+wait 300
+expect loaded >0
+expect audio 4
+tap HOME
+wav audio.wav
+tapkey 2
+wait 3000
+expect playing 1
+expect audio_run 1
+expect audio_err >-6
+expect audio_err <6
+shot 01-playing.png
+# pitch +8 % (SELECT turned fast: 0.1 % a step): the beats closer, the sound still on the deck's
+spin SELECT 80
+wait 50
+expect pitch100 800
+wait 3000
+expect audio_err >-6
+expect audio_err <6
+# a jump (deck 1's E: a beat jump forward), the sound follows
+tapkey 11
+wait 500
+expect audio_err >-6
+expect audio_err <6
+# a beat loop of 4 (deck 1's C), 3 s in it, then out
+tapkey 7
+wait 3000
+expect looping 1
+expect audio_err >-6
+expect audio_err <6
+tapkey 7
+wait 2000
+expect looping 0
+expect audio_err >-6
+expect audio_err <6
+# -8 %, then stopped: the sound stops with it
+spin SELECT -160
+wait 2000
+expect audio_err >-6
+expect audio_err <6
+# master tempo (ENV) at -8 %: the beats as far apart, their tone back to 880 / 1760 Hz
+tap ENV
+wait 4000
+expect mt 1
+expect audio_err >-6
+expect audio_err <6
+tapkey 2
+wait 300
+expect audio_run 0
+wavstop
+# another track into the same deck after that one played far in (the window's place starts again: a crash on the FM-1
+# when the last track's place was kept), and the same one again
+tap HOME
+wait 100
+turn SELECT 1
+wait 100
+tap SAVE
+wait 500
+expect audio 4
+tap HOME
+tapkey 2
+wait 2000
+expect audio_run 1
+expect audio_err >-6
+expect audio_err <6
+tap HOME
+wait 100
+tap SAVE
+wait 500
+expect audio 4
+tap HOME
+tapkey 2
+wait 2000
+expect audio_run 1
+expect audio_err >-6
+expect audio_err <6

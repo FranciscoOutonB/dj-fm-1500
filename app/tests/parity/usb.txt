@@ -1,0 +1,6 @@
+# a rekordbox export (tools/make_export.py) as Foton reads it and as the FM-1 does ($USB: the export's folder)
+pdb $USB/PIONEER/rekordbox/export.pdb
+anlz $USB/PIONEER/USBANLZ/P001/0001A001/ANLZ0000.DAT
+anlz $USB/PIONEER/USBANLZ/P005/0001A005/ANLZ0000.DAT
+anlz $USB/PIONEER/USBANLZ/P007/0001A007/ANLZ0000.DAT
+anlz $USB/PIONEER/USBANLZ/P009/0001A009/ANLZ0000.DAT

@@ -1,0 +1,54 @@
+diff --git a/device/wifi.c b/device/wifi.c
+index b0aa597..39a79fc 100644
+--- a/device/wifi.c
++++ b/device/wifi.c
+@@ -375,24 +375,37 @@ static void wifi_scan_collect(void)
+     int old_n = wf_scan_n, o;
+     memcpy(old, wf_scan_list, sizeof old);
+     wf_scan_n = 0;
+-    for (i = 0; r && i < n && wf_scan_n < WF_SCAN_N; i++) {
+-        wf_scan_t *s = &wf_scan_list[wf_scan_n];
++    for (i = 0; r && i < n; i++) {               /* the strongest WF_SCAN_N of all it heard (the library lists them by
++                                                  * channel: the first ones only lost the high channels' networks) */
++        wf_scan_t c, *s;
+         unsigned k, len = r[i].ssid_len < 32u ? r[i].ssid_len : 32u;
+         int j;
+         if (!len)
+             continue;                             /* hidden */
+         for (k = 0; k < len; k++)
+-            s->ssid[k] = r[i].ssid[k];
+-        s->ssid[k] = 0;
+-        for (j = 0; j < wf_scan_n && !wf_eq(wf_scan_list[j].ssid, s->ssid); j++)
++            c.ssid[k] = r[i].ssid[k];
++        c.ssid[k] = 0;
++        c.rssi = (int8_t)r[i].rssi;
++        c.secured = r[i].enc != 0;
++        c.channel = (uint8_t)r[i].channel_number;
++        c.missed = 0;
++        for (j = 0; j < wf_scan_n && !wf_eq(wf_scan_list[j].ssid, c.ssid); j++)
+             ;
+-        if (j < wf_scan_n)
+-            continue;
+-        s->rssi = (int8_t)r[i].rssi;
+-        s->secured = r[i].enc != 0;
+-        s->channel = (uint8_t)r[i].channel_number;
+-        s->missed = 0;
+-        for (j = wf_scan_n; j > 0 && wf_scan_list[j - 1].rssi < s->rssi; j--) {
++        if (j < wf_scan_n) {                      /* another access point of a network listed: the stronger kept */
++            if (c.rssi <= wf_scan_list[j].rssi)
++                continue;
++            for (; j + 1 < wf_scan_n; j++)
++                wf_scan_list[j] = wf_scan_list[j + 1];
++            wf_scan_n--;
++        }
++        if (wf_scan_n == WF_SCAN_N) {             /* full: in place of the weakest, if stronger */
++            if (c.rssi <= wf_scan_list[WF_SCAN_N - 1].rssi)
++                continue;
++            wf_scan_n--;
++        }
++        s = &wf_scan_list[wf_scan_n];
++        *s = c;
++        for (j = wf_scan_n; j > 0 && wf_scan_list[j - 1].rssi < c.rssi; j--) {
+             wf_scan_t t = wf_scan_list[j];
+             wf_scan_list[j] = wf_scan_list[j - 1];
+             wf_scan_list[j - 1] = t;

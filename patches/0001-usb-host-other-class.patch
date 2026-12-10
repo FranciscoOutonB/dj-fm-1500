@@ -1,0 +1,281 @@
+diff --git a/chip/usb_host.c b/chip/usb_host.c
+index 1f9a1e1..fd70760 100644
+--- a/chip/usb_host.c
++++ b/chip/usb_host.c
+@@ -42,12 +42,29 @@ static struct {
+     uint8_t hub_addr, hub_mps, hub_ports, hub_poll_port;
+     uint8_t in_ep, out_mps, tx_count, tx_errors, line_idle;
+     uint8_t msg;                                        /* one UH_MSG_* for the application */
++#ifdef FELUCCA_USB_HOST_OTHER
++    volatile uint8_t other;                             /* the app's own device is attached (FELUCCA_USB_HOST_OTHER) */
++    uint8_t why, why_depth, why_port, probes;           /* the last probe's failing step (UH_WHY_*), for the screen */
++    uint16_t why_st;                                    /* that hub port's status then */
++    int8_t why_err;                                     /* a failed descriptor read's uh_ctl result (-1 no answer, -2 stall, -3 timeout) */
++    uint8_t why_try;                                    /* the root device's attempts at its first descriptor */
++#endif
+     volatile uint8_t errors;
+     uint32_t t_ms, retry_ms;
+     uint32_t tx_ms, hub_poll_ms;
+     volatile uint32_t pkts, events;
+ } uh;
+ 
++/* where the last probe stopped (FELUCCA_USB_HOST_OTHER builds: the app shows it; a hub's drive that is not seen) */
++enum { UH_WHY_NONE, UH_WHY_DESC, UH_WHY_ADDR, UH_WHY_CFG, UH_WHY_HUB_CFG, UH_WHY_HUB_DESC, UH_WHY_PORT_EMPTY,
++       UH_WHY_PORT_LOW, UH_WHY_PORT_RESET, UH_WHY_PORT_OFF, UH_WHY_NOT_TAKEN, UH_WHY_HUB_STATUS, UH_WHY_DEEP,
++       UH_WHY_OK };
++#ifdef FELUCCA_USB_HOST_OTHER
++#define UH_WHY(w, d) (uh.why = (uint8_t)(w), uh.why_depth = (uint8_t)(d))
++#else
++#define UH_WHY(w, d) ((void)0)
++#endif
++
+ /* Main-loop request only. usb_host_task performs the actual mode transition. */
+ static void usb_host_switch(uint32_t on) { if (!usb.detached) uh.want = on != 0; }
+ static uint32_t usb_host_active(void) { return uh.on; }
+@@ -72,8 +89,12 @@ static const char *usb_host_name(void) { return uh.run ? uh_name : ""; }
+ static void uh_wait(uint32_t ms)                        /* main loop only */
+ {
+     uint32_t t = fm1_ms;
+-    while (fm1_ms - t < ms)
++    while (fm1_ms - t < ms) {
+         fm1_wdt_feed();
++#ifdef FELUCCA_USB_HOST_YIELD
++        FELUCCA_USB_HOST_YIELD();                       /* the app's other work (a radio's tasks) meanwhile */
++#endif
++    }
+ }
+ 
+ /* CSR0 (host) until want_set bits are all set and want_clr are all clear: >= 0 the CSR0, < 0 a stall / error / timeout */
+@@ -95,6 +116,9 @@ static int uh_csr0(uint32_t want_set, uint32_t want_clr)
+         if (fm1_ms - t > 500u)
+             return -3;
+         fm1_wdt_feed();
++#ifdef FELUCCA_USB_HOST_YIELD
++        FELUCCA_USB_HOST_YIELD();
++#endif
+     }
+ }
+ 
+@@ -185,33 +209,57 @@ static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
+  * streaming interface select it. 1 = found, 0 = no (including a hub below depth 0 and a device that fails). */
+ static int uh_probe(uint8_t depth, uh_midi_t *m)
+ {
+-    uint8_t d8[8], mps, cls, addr = uh.next_addr++;
++    static uint8_t d8[64];
++    uint8_t mps, cls, addr = uh.next_addr++;
+     uint32_t total;
+     int r;
++#ifdef FELUCCA_USB_HOST_OTHER
++    uh.probes++;
++    /* GET_DESCRIPTOR(device): the first 8 bytes; on the root's even retries 64, as other hosts ask (some devices
++     * answer only one of the two right after a reset) */
++    r = uh_ctl(0, 0x80, 6, 0x0100, 0, depth == 0u && (uh.why_try & 1u) ? 64u : 8u, d8, 8);
++    if (r < 8)
++        return uh.why_err = (int8_t)(r < 0 ? r : 0), UH_WHY(UH_WHY_DESC, depth), 0;
++#else
+     r = uh_ctl(0, 0x80, 6, 0x0100, 0, 8, d8, 8);        /* GET_DESCRIPTOR(device), first 8 bytes */
+     if (r < 8)
+-        return 0;
++        return UH_WHY(UH_WHY_DESC, depth), 0;
++#endif
+     mps = d8[7] == 16u || d8[7] == 32u || d8[7] == 64u ? d8[7] : 8u;
+     cls = d8[4];
+     if (uh_ctl(0, 0x00, 5, addr, 0, 0, 0, mps) < 0)     /* SET_ADDRESS */
+-        return 0;
++        return UH_WHY(UH_WHY_ADDR, depth), 0;
+     uh_wait(10);                                        /* the device settles to its new address */
+     r = uh_ctl(addr, 0x80, 6, 0x0200, 0, 9, uh_cfg, mps);
+     if (r < 9)
+-        return 0;
++        return UH_WHY(UH_WHY_CFG, depth), 0;
+     total = (uint32_t)(uh_cfg[2] | uh_cfg[3] << 8);
+     if (total > sizeof uh_cfg)
+         total = sizeof uh_cfg;
+     if (total > 9u) {
+         r = uh_ctl(addr, 0x80, 6, 0x0200, 0, (uint16_t)total, uh_cfg, mps);
+         if (r < 9)
+-            return 0;
++            return UH_WHY(UH_WHY_CFG, depth), 0;
+         total = (uint32_t)r;
+     }
+     if (cls == 9u)                                      /* a hub */
+-        return depth == 0u ? uh_hub_probe(addr, mps, uh_cfg[5], m) : 0;
++        return depth == 0u ? uh_hub_probe(addr, mps, uh_cfg[5], m) : (UH_WHY(UH_WHY_DEEP, depth), 0);
++#ifdef FELUCCA_USB_HOST_OTHER
++    /* FELUCCA_USB_HOST_OTHER(addr, mps, cfg, len): every device is offered to the app first (a USB drive, a MIDI
++     * controller it drives itself). 1 = the app took it (it configured it): the app drives it from the main loop,
++     * TIMER5 leaves the SIE alone (uh.run stays 0). Not taken: a USB-MIDI controller is this file's, as before */
++    if (FELUCCA_USB_HOST_OTHER(addr, mps, uh_cfg, total)) {
++        UH_WHY(UH_WHY_OK, depth);
++        uh.dev = addr;
++        uh.other = 1;
++        return 1;
++    }
++    if (!uh_parse_midi(uh_cfg, total, m))
++        return UH_WHY(UH_WHY_NOT_TAKEN, depth), 0;
++#else
+     if (!uh_parse_midi(uh_cfg, total, m))
+         return 0;
++#endif
+     if (uh_ctl(addr, 0x00, 9, m->cfg, 0, 0, 0, mps) < 0)   /* SET_CONFIGURATION */
+         return 0;
+     if (m->alt && uh_ctl(addr, 0x01, 11, m->alt, m->iface, 0, 0, mps) < 0)   /* SET_INTERFACE */
+@@ -229,21 +277,32 @@ static int uh_hub_port_probe(uint8_t p, uint32_t st, uh_midi_t *m)
+ {
+     uint8_t b[4], addr = uh.hub_addr, mps = uh.hub_mps;
+     uint32_t t;
+-    if (!(st & 0x0001u) || (st & 0x0200u))              /* nothing there, or low speed */
++    if (!(st & 0x0001u)) {                              /* nothing there (said only when nothing else was) */
++#ifdef FELUCCA_USB_HOST_OTHER
++        if (uh.why == UH_WHY_NONE || uh.why == UH_WHY_PORT_EMPTY)
++            uh.why_port = p, uh.why_st = (uint16_t)st, UH_WHY(UH_WHY_PORT_EMPTY, 1);
++#endif
+         return 0;
++    }
++#ifdef FELUCCA_USB_HOST_OTHER
++    uh.why_port = p;
++    uh.why_st = (uint16_t)st;
++#endif
++    if (st & 0x0200u)                                   /* low speed */
++        return UH_WHY(UH_WHY_PORT_LOW, 1), 0;
+     if (uh_ctl(addr, 0x23, 3, 4, p, 0, 0, mps) < 0)    /* SET_FEATURE(PORT_RESET) */
+-        return 0;
++        return UH_WHY(UH_WHY_PORT_RESET, 1), 0;
+     t = fm1_ms;
+     for (;;) {
+         if (uh_ctl(addr, 0xA3, 0, 0, p, 4, b, mps) >= 4 && (b[2] & 0x10u))   /* C_PORT_RESET */
+             break;
+         if (fm1_ms - t > 500u)
+-            return 0;
++            return UH_WHY(UH_WHY_PORT_RESET, 1), 0;
+         uh_wait(10);
+     }
+     uh_ctl(addr, 0x23, 1, 20, p, 0, 0, mps);            /* CLEAR_FEATURE(C_PORT_RESET) */
+     if (uh_ctl(addr, 0xA3, 0, 0, p, 4, b, mps) < 4 || !(b[0] & 0x02u))   /* enabled? */
+-        return 0;
++        return UH_WHY(UH_WHY_PORT_OFF, 1), 0;
+     uh_wait(20);                                        /* reset recovery */
+     uh.next_addr = (uint8_t)(UH_FIRST_ADDR + p);
+     return uh_probe(1, m);
+@@ -266,10 +325,13 @@ static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
+ {
+     uint8_t b[16], ports, p;                            /* (the hub descriptor is 9 bytes with <= 7 ports) */
+     uint32_t good;
++#ifdef FELUCCA_USB_HOST_OTHER
++    uint32_t any = 0;
++#endif
+     if (uh_ctl(addr, 0x00, 9, cfgval, 0, 0, 0, mps) < 0)
+-        return 0;
++        return UH_WHY(UH_WHY_HUB_CFG, 0), 0;
+     if (uh_ctl(addr, 0xA0, 6, 0x2900, 0, 9, b, mps) < 7)   /* hub descriptor */
+-        return 0;
++        return UH_WHY(UH_WHY_HUB_DESC, 0), 0;
+     ports = b[2] > 7u ? 7u : b[2];
+     good = (uint32_t)b[5] * 2u;                         /* bPwrOn2PwrGood, in 2 ms */
+     for (p = 1; p <= ports; p++)
+@@ -282,16 +344,31 @@ static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
+     uh.hub_poll_ms = fm1_ms;
+     for (p = 1; p <= ports; p++) {
+         if (!uh_hub_status(p, b))
+-            return 0;
+-        if (uh_hub_port_probe(p, (uint32_t)(b[0] | b[1] << 8), m))
++            return UH_WHY(UH_WHY_HUB_STATUS, 0), 0;
++        if (uh_hub_port_probe(p, (uint32_t)(b[0] | b[1] << 8), m)) {
++#ifdef FELUCCA_USB_HOST_OTHER
++            if (uh.other) {                             /* the app's: every port is offered (a drive and a controller) */
++                any = 1;
++                continue;
++            }
++#endif
+             return 1;
++        }
+     }
++#ifdef FELUCCA_USB_HOST_OTHER
++    if (any)
++        return 1;
++#endif
+     return 0;
+ }
+ 
+ /* Host EP1 has independent RX/TX DMA slots. Both target endpoints belong to this device and alternate setting. */
+ static void uh_start_ep(const uh_midi_t *m)
+ {
++#ifdef FELUCCA_USB_HOST_OTHER
++    if (uh.other)
++        return;                                         /* the app's device: the endpoints are the app's */
++#endif
+     sie_wr(S_FADDR, uh.dev);
+     sie_wr(S_INDEX, 1);
+     uh.in_ep = m->in_ep;
+@@ -328,6 +405,9 @@ static void uh_start_ep(const uh_midi_t *m)
+ static void uh_session_end(void)
+ {
+     uh.run = 0;
++#ifdef FELUCCA_USB_HOST_OTHER
++    uh.other = 0;
++#endif
+     uh.out_mps = 0;
+     uh.tx_count = 0;
+     mo_r = mo_w;
+@@ -366,6 +446,42 @@ static void uh_connect(void)
+         uh.tried = 1;
+         return;
+     }
++#ifdef FELUCCA_USB_HOST_OTHER
++    uh.why = UH_WHY_NONE;
++    uh.why_port = 0;
++#ifdef FELUCCA_USB_HOST_BEGIN
++    FELUCCA_USB_HOST_BEGIN();                           /* a new enumeration: the app forgets the devices it had */
++#endif
++#endif
++#ifdef FELUCCA_USB_HOST_OTHER
++    {   /* a device that does not answer its first descriptor (a flash drive still starting up): reset it again,
++         * longer each time, up to four times */
++        static const uint16_t RST[4] = {50, 50, 100, 100}, REC[4] = {50, 150, 300, 500};
++        uint32_t ok = 0;
++        uh.why_err = 0;
++        for (uh.why_try = 0; uh.why_try < 4u; uh.why_try++) {
++            sie_wr(S_POWER, 0x08u);                     /* bus reset (root port: 50 ms) */
++            uh_wait(RST[uh.why_try]);
++            sie_wr(S_POWER, 0);
++            uh_wait(REC[uh.why_try]);                   /* reset recovery: the device starts up */
++            uh.next_addr = UH_FIRST_ADDR;
++            ok = (uint32_t)uh_probe(0, &m);
++            if (ok || uh.why != UH_WHY_DESC || uh.why_depth || !fm1_usb_line())
++                break;
++        }
++        if (uh.why_try < 4u)
++            uh.why_try++;                               /* (the attempts made, for the screen) */
++        if (ok) {
++            uh_start_ep(&m);
++            uh.msg = UH_MSG_MIDI;
++            uh.tried = 0;
++        } else {
++            if (!uh.tried)
++                uh.msg = UH_MSG_NOMIDI;                 /* said once per attach */
++            uh.tried = 1;
++        }
++    }
++#else
+     sie_wr(S_POWER, 0x08u);                             /* bus reset */
+     uh_wait(30);
+     sie_wr(S_POWER, 0);
+@@ -380,6 +496,7 @@ static void uh_connect(void)
+             uh.msg = UH_MSG_NOMIDI;                     /* said once per attach */
+         uh.tried = 1;
+     }
++#endif
+ }
+ 
+ /* Main loop. usb_host_switch requests the mode; this finds and keeps a controller. */
+@@ -442,6 +559,10 @@ static void usb_host_task(uint32_t now)
+     }
+     if (uh.run)
+         return;
++#ifdef FELUCCA_USB_HOST_OTHER
++    if (uh.other)
++        return;                                         /* the app has its device (it sets uh.fault when it is lost) */
++#endif
+     if ((int32_t)(now - uh.t_ms) < 20 || (int32_t)(now - uh.retry_ms) < 0)
+         return;
+     uh.t_ms = now;

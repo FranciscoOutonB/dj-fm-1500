@@ -1,0 +1,186 @@
+# DJ-FM 1500 in the host simulator (run from the repository: tools/host_test.sh). WiFi joins the stand-in "Home" by
+# itself (192.168.1.42 after 2 s); the players then announce themselves, a drive is read through the hub, a track
+# loads with its beat grid and plays, and its beats, position and status go out.
+wait 2600
+expect ndecks 2
+expect keepalives >1
+expect beats 0
+shot 01-boot.png
+# USB drives on (GLO: MUSIC FROM, SAVE), a FAT32 drive with an MBR plugged in
+tap GLO
+turn SELECT 9
+turn PRESET 1
+tap SAVE
+turn SELECT -9
+tap HOME
+usbdisk app/build/disks/fat32_mbr.dmg
+wait 300
+expect lib 2
+expect tracks 10
+tap HOME
+wait 100
+shot 02-browse.png
+# SEL: the list by artist, by BPM, and back to its order
+tap SEL
+wait 100
+shot 02c-sort-artist.png
+tap SEL
+wait 100
+shot 02d-sort-bpm.png
+tap SEL
+wait 100
+# the first track into deck 1, played
+tap SAVE
+wait 100
+expect loaded >0
+expect grid >100
+tap HOME
+tapkey 2
+wait 3000
+expect playing 1
+expect beats >4
+expect positions >90
+expect statuses >10
+shot 03-playing.png
+# the waveform: rekordbox's preview (PWAV, 400 columns) read with the track
+expect wave 400
+# a beat loop of 4 (deck 1's C, key 7): on the grid, in the status (loop, 4 beats, play state 4) and the playhead kept in it
+tapkey 7
+wait 50
+expect looping 1
+expect loop_x8 32
+wait 3000
+expect in_loop 1
+expect st_loop 1
+expect st_loop_beats 4
+expect st_play_state 4
+expect st_loop_end >1000
+shot 03a-beat-loop.png
+# halved (C#, key 8) to 2 beats, doubled back (D#, key 10)
+tapkey 8
+wait 50
+expect loop_x8 16
+tapkey 10
+wait 50
+expect loop_x8 32
+# the same beat loop again: out of it (kept for reloop); the status says no loop, playing (3)
+tapkey 7
+wait 300
+expect looping 0
+expect has_loop 1
+expect st_loop 0
+expect st_play_state 3
+# reloop (A#, key 5): back to its start, on; again: out
+tapkey 5
+wait 300
+expect looping 1
+expect st_loop 1
+tapkey 5
+wait 50
+expect looping 0
+# loop in (F#, key 1), a second later loop out (G#, key 3): a loop on the beats, held in it
+tapkey 1
+wait 50
+expect loop_in 1
+wait 1000
+tapkey 3
+wait 50
+expect looping 1
+expect loop_in 0
+expect loop_len >400
+wait 2000
+expect in_loop 1
+expect st_loop 1
+expect st_loop_beats >1
+tapkey 5
+wait 50
+expect looping 0
+# pitch ranges (ENV held + SELECT): +-6 % in 0.02 % steps (SELECT turned slowly), WIDE in 0.5 % / 1 % (slowly /
+# fast), sent in the status
+press ENV
+turn SELECT -2
+release ENV
+wait 50
+expect range 6
+expect mt 0
+turn SELECT 3
+wait 300
+expect pitch100 6
+expect st_pitch100 6
+spin SELECT 80
+wait 50
+expect pitch100 600
+press ENV
+turn SELECT 3
+release ENV
+wait 50
+expect range 100
+spin SELECT -30
+wait 50
+expect pitch100 -2400
+turn SELECT 1
+wait 300
+expect pitch100 -2350
+expect st_pitch100 -2350
+# master tempo (ENV): on the screen and in the status (0x158)
+tap ENV
+wait 300
+expect mt 1
+expect st_mt 1
+shot 03b-wide-mt.png
+tap SEQ
+press ENV
+turn SELECT -1
+release ENV
+wait 50
+expect range 16
+expect pitch100 0
+# pitch +0.5 %, a jump of 4 beats ahead, the cue
+spin SELECT 5
+wait 100
+expect pitch100 50
+tapkey 11
+wait 50
+tapkey 0
+wait 50
+expect playing 0
+tapkey 0
+wait 50
+expect cue >-1
+# a second deck: a key of its octave (its jump, nothing loaded yet), a track from a playlist (PRESET) loaded with OCT+
+tapkey 21
+wait 50
+expect focus 2
+tap HOME
+turn PRESET 1
+wait 100
+turn SELECT 1
+wait 100
+tap OCT+
+wait 100
+expect loaded >0
+tapkey 14
+wait 1000
+tap LFO
+wait 200
+expect master 2
+tap HOME
+wait 100
+shot 04-two-decks.png
+# another player asserts master with a plain status: ours yields
+peer 3 master 126
+wait 300
+expect master 0
+expect remote_master 3
+# sync to it (SEL)
+tap SEL
+wait 300
+expect synced 1
+# the drive out: the library closes, the decks keep their tracks
+usbdisk out
+wait 200
+expect lib 0
+expect loaded >0
+tap GLO
+wait 200
+shot 05-net.png

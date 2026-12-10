@@ -1,0 +1,57 @@
+# SYNC (LFO) with no tempo master named (MASTER never pressed): deck 2 follows deck 1, the other deck loaded and
+# playing (app.c master_deck), its pitch to deck 1's tempo; turning SELECT on it lets sync go.
+wait 2600
+tap GLO
+turn SELECT 9
+turn PRESET 1
+tap SAVE
+turn SELECT -9
+tap HOME
+usbdisk app/build/disks/fat32_mbr.dmg
+wait 300
+expect lib 2
+tap HOME
+wait 100
+# by BPM (SEL twice): 0, 118.5, 120, 124 (deck 2), 126, 128 (deck 1)
+tap SEL
+wait 100
+tap SEL
+wait 100
+turn SELECT 5
+wait 100
+tap OCT-
+wait 300
+turn SELECT -2
+wait 100
+tap OCT+
+wait 300
+expect focus 2
+expect loaded >0
+tap HOME
+wait 100
+# both play (deck 2's PLAY last: deck 2 in focus), then SYNC on deck 2: it follows deck 1 (playing, not in sync, no
+# master named), 128 / 124: +3.23 %
+tapkey 2
+wait 200
+tapkey 14
+wait 300
+expect focus 2
+expect playing 1
+tap SEL
+wait 300
+expect master 0
+expect remote_master 0
+expect synced 1
+expect pitch100 323
+shot sync.png
+# deck 1 (the one followed) nudged: deck 2 keeps its tempo
+key 6 down
+wait 200
+expect pitch100_1 400
+expect pitch100_2 323
+key 6 up
+wait 100
+# SELECT turned on deck 2: sync off, the pitch its own again
+turn SELECT 1
+wait 100
+expect synced 0

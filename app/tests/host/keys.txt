@@ -1,0 +1,157 @@
+# The keys, an octave a deck (app.c): OCT- / OCT+ load the picked track into deck 1 / 2, CUE held plays from the cue
+# point and goes back to it, PLAY during it keeps playing, the nudge keys move the pitch while held.
+wait 2600
+tap GLO
+turn SELECT 9
+turn PRESET 1
+tap SAVE
+turn SELECT -9
+tap HOME
+usbdisk app/build/disks/fat32_mbr.dmg
+wait 300
+expect lib 2
+tap HOME
+wait 100
+# OCT-: the first track into deck 1 (in focus after it)
+tap OCT-
+wait 300
+expect focus 1
+expect loaded >0
+# OCT+: the next one into deck 2
+turn SELECT 1
+wait 100
+tap OCT+
+wait 300
+expect focus 2
+expect loaded >0
+tap HOME
+wait 100
+# deck 1's CUE (key 0) held, paused: the cue point here, the deck playing from it (play state 7: cue play)
+key 0 down
+wait 1500
+expect focus 1
+expect playing 1
+expect cue >-1
+expect st_play_state 7
+expect position >1000
+shot 01-cue-held.png
+# let go: back to the cue point, stopped
+key 0 up
+wait 100
+expect playing 0
+expect position <600
+# CUE held, PLAY (key 2) meanwhile, CUE let go: it keeps playing
+key 0 down
+wait 500
+tapkey 2
+key 0 up
+wait 500
+expect playing 1
+expect st_play_state 3
+# deck 1's nudge faster (B, key 6) held: +4 %, back to 0 when let go
+key 6 down
+wait 200
+expect pitch100 400
+expect st_pitch100 400
+shot 02-nudge.png
+key 6 up
+wait 200
+expect pitch100 0
+# slower (A, key 4) at +1 %: 1 - 4 = -3 %, back to +1 %
+spin SELECT 10
+wait 50
+expect pitch100 100
+key 4 down
+wait 200
+expect pitch100 -300
+key 4 up
+wait 200
+expect pitch100 100
+# CUE playing: back to the cue point, stopped
+tapkey 0
+wait 100
+expect playing 0
+expect position <600
+# deck 2 (an octave up): PLAY (key 14) puts it in focus and plays it; deck 1 stays as it is
+tapkey 14
+wait 1000
+expect focus 2
+expect playing 1
+# OCT+ into deck 2 while it plays on air: refused (the same track kept)
+expect onair 1
+tap HOME
+wait 100
+turn SELECT 1
+wait 100
+tap OCT+
+wait 300
+expect playing 1
+shot 03-refused.png
+# deck 2's PLAY again: paused
+tapkey 14
+wait 100
+expect playing 0
+# deck 1 to its track's end (64-beat jumps, Acid Rain is 6 min): stopped there; CUE back to the cue point (not a new
+# one at the end)
+tapkey 10
+tapkey 10
+tapkey 10
+tapkey 10
+wait 50
+expect jump 64
+tapkey 2
+wait 200
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+wait 800
+expect focus 1
+expect playing 0
+expect position >359000
+tapkey 0
+wait 100
+expect playing 0
+expect position <600
+expect cue <600
+# to the end again; PLAY: from the cue point, playing
+tapkey 2
+wait 100
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+tapkey 11
+wait 800
+expect playing 0
+tapkey 2
+wait 1000
+expect playing 1
+expect position <2000
+shot 04-again.png
+# the top keys on the deck in focus: F#5 a memory point here (once: the same place again adds none; the track has 3), F5 back to it
+expect cues 3
+tapkey 25
+tapkey 25
+expect cues 4
+wait 1000
+tapkey 24
+wait 50
+expect position <1500

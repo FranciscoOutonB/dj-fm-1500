@@ -1,0 +1,9 @@
+{
+  "what": "Two DJ decks and a mixer: plays the MP3s of a rekordbox USB drive with waveforms, beat grids, sync, loops, hot cues, EQ, filter and effects, and joins a Pro DJ Link network over WiFi so lighting software follows it. Needs a powered OTG Y-cable. In development: sound can still skip.",
+  "author": "Francisco Outón",
+  "kinds": [
+    "other"
+  ],
+  "image": "docs/card.png",
+  "color": "#B078FF"
+}

@@ -1,0 +1,58 @@
+# The mixer (mixer.c), on the decks' page, its knobs on the deck in focus: deck 1 plays its beeps (880 Hz, 1760 on the
+# bar's first) through channel 1; each knob turned in its own 2 s (each turned at once: 2 ms a detent), recorded in mixer.wav (tools/mixer_check.py measures each part). On air follows the channel.
+wait 2600
+tap GLO
+turn SELECT 9
+turn PRESET 1
+tap SAVE
+turn SELECT -9
+tap HOME
+usbdisk app/build/disks/fat32_mbr.dmg
+wait 300
+tap HOME
+wait 100
+tap SAVE
+wait 300
+expect audio 4
+tap HOME
+expect page 0
+shot 01-mixer.png
+wav mixer.wav
+tapkey 2
+wait 2000
+expect onair 1
+# 2-4 s: fader 1 down: silent, off air
+turn PRESET -32 2
+wait 2000
+expect fader 0
+expect onair 0
+turn PRESET 32 2
+wait 50
+expect onair 1
+# 4-6 s: crossfader all the way to 2: silent
+turn ALGO 16 2
+wait 2000
+expect onair 0
+turn ALGO -16 2
+wait 50
+# 6-8 s: MID killed (the beeps are mids: far lower)
+turn K2 -40 2
+expect mid 0
+shot 02-mid-kill.png
+wait 2000
+turn K2 32 2
+expect mid 32
+wait 50
+# 8-10 s: the filter, low-pass far down: the beeps nearly gone
+turn K4 -18 2
+expect filter -18
+wait 50
+shot 02-filter.png
+wait 1950
+turn K4 18 2
+expect filter 0
+wait 50
+# 10-12 s: all flat again: as at first
+wait 2000
+wavstop
+shot 03-decks.png

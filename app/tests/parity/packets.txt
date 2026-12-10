@@ -1,0 +1,88 @@
+# fm1-decks' packets against Foton's (tools/parity/run.sh): four decks, Foton's demo-style tracks
+deck 1 128 360 1001
+deck 2 124 420 1002
+deck 3 132.5 300 1003
+deck 4 174 200 1004
+master 1
+at 0 emit
+at 0.25 play 1
+at 0.25 emit
+at 0.5 emit
+at 0.73 emit
+at 0.74 emit
+at 1.2 emit
+at 1.21 pitch 1 3.2
+at 1.4 emit
+at 2.0 play 2
+at 2.0 pitch 2 -5.75
+at 2.33 emit
+at 2.5 emit
+at 3.0 emit
+at 3.1 seek 1 60000
+at 3.1 emit
+at 3.2 emit
+at 4 cue 3 1500
+at 4 seek 3 1500
+at 4 emit
+at 4.2 onair 3 1
+at 4.2 play 3
+at 4.2 pitch 3 8
+at 4.6 emit
+at 5 pause 1
+at 5 emit
+at 5.5 loop 2 8000 9935.48 1
+at 5.5 emit
+at 6.8 emit
+at 9.9 emit
+at 10 set 2 slip 1
+at 10 emit
+at 10.1 noloop 2
+at 10.1 emit
+at 11 reverse 4 1
+at 11 seek 4 30000
+at 11 play 4
+at 11.4 emit
+at 11.5 set 4 vinyl 0
+at 11.5 reverse 4 0
+at 11.7 emit
+at 12 set 1 synced 1
+at 12 set 1 bpmonly 1
+at 12 set 1 mt 1
+at 12 set 1 keyshift -3
+at 12 set 1 fader 2.5
+at 12 emit
+at 12.5 set 2 jog 1
+at 12.5 emit
+at 12.6 set 2 jog 0
+at 12.6 set 3 cueplay 1
+at 12.6 emit
+handoff 2
+syncn 7
+at 13 emit
+handoff -
+master 0
+at 13.5 emit
+at 14 seek 4 199500
+at 14.3 emit
+at 20 emit
+keepalive DJ-FM_1500 1 1
+keepalive DJ-FM_1500 4 1
+keepalive Foton_Mixer 33 2
+control sync_on 2
+control sync_off 3
+control master 1
+control request 4
+control response 1 1
+control response 2 0
+key 8A 0 0
+key 8A 3.2 0
+key 8A 6 0
+key 8A 6 1
+key Am -8 0
+key F#m 12 0
+key Db 2.9 0
+key 12B 0 0
+key Gbm -50 0
+key C#maj 0 0
+key Bb 100 0
+key Hm 0 0

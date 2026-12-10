@@ -1,0 +1,108 @@
+# HOME (decks <-> browse), OCT- / OCT+ (a deck in focus outside BROWSE), FX mode (app.c, fx.c: each deck's octave
+# pads of effects: F-G# ROLL, A-B ECHO, C-D REVERB, D#-E PHASER), FX held + ALGO (the mix), the settings page (GLO).
+# Deck 1 plays its beeps; recorded in fx.wav.
+wait 2600
+tap GLO
+turn SELECT 9
+turn PRESET 1
+tap SAVE
+turn SELECT -9
+tap HOME
+usbdisk app/build/disks/fat32_mbr.dmg
+wait 300
+tap HOME
+wait 100
+tap SAVE
+wait 300
+expect audio 4
+tap HOME
+expect page 0
+tap HOME
+expect page 1
+tap HOME
+expect page 0
+wav fx.wav
+tapkey 2
+wait 1000
+tap FX
+wait 50
+expect fx 1
+# ROLL 1/4 (G, the octave's third key) held 1 s: a short loop; let go, out of it
+key 2 down
+wait 60
+expect roll 4
+expect looping 1
+expect loop_x8 2
+wait 1000
+key 2 up
+wait 60
+expect roll 0
+expect looping 0
+expect playing 1
+# ECHO 1/2 (A#) held, then its tail
+key 5 down
+wait 600
+expect fxmem 1
+expect fxkind 1
+expect fxon 1
+key 5 up
+wait 60
+expect fxon 0
+expect fxkind 1
+wait 600
+# REVERB long (D)
+key 9 down
+wait 600
+expect fxkind 2
+key 9 up
+wait 400
+# PHASER fast (E): off with its key
+key 11 down
+wait 600
+expect fxkind 3
+shot 01-fx.png
+key 11 up
+wait 60
+expect fxkind 0
+# FX held + ALGO: the mix (70 % to 60 %), FX mode kept
+press FX
+turn ALGO -2
+release FX
+wait 60
+expect fxwet 60
+expect fx 1
+tap FX
+wait 60
+expect fx 0
+wavstop
+# outside BROWSE, OCT+ / OCT-: deck 2 / deck 1 in focus
+tap OCT+
+wait 60
+expect focus 2
+tap OCT-
+wait 60
+expect focus 1
+# the settings page: SELECT the row (the click's), PRESET its value
+tap GLO
+wait 60
+expect page 2
+turn SELECT 2
+turn PRESET 1
+wait 60
+expect click 1
+shot 02-settings.png
+turn PRESET 1
+expect click 0
+# GLO again: the diagnostics (drawn twice a second), SEL counts from now; GLO: SETTINGS again
+tap GLO
+wait 600
+expect page 3
+shot 02b-diag.png
+tap SEL
+wait 60
+tap GLO
+wait 60
+expect page 2
+tap HOME
+expect page 0
+shot 03-decks.png

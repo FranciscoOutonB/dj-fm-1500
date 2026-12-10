@@ -1,0 +1,25 @@
+# DJ-FM 1500's build settings (fm1-base's tools/build.py: ../build.sh)
+name = "FOTONDECK"             # the build's files: fotondeck.fwsc
+id_prefix = "FM-1_3345"        # package identity (our own, 33 / 45 rpm; no other firmware on thefirmwarehub.com starts with it): dev FM-1_334500, releases FM-1_3345XXYYZZ
+usb_manufacturer = "Foton"
+usb_product = "DJ-FM 1500"
+title = "DJ-FM 1500"            # the name people see
+words = "words.tsv"
+wifi = true                    # the players' network (Pro DJ Link over WiFi)
+usb_audio_in = false           # (the RAM goes to WiFi)
+usb_audio_out = false
+cache_ram_ways = 4             # 16 KB of the data cache as RAM: the effects' buffer and the waveforms' (the heap kept for sound and WiFi)
+usb_host = true                # USB drives through a powered hub (app/usbmsc.c; patches/0001 on felucca-bsp)
+net = ["net.c"]                # the datagrams' task: lwIP's sockets
+device_include = ["inc"]       # <string.h>, <stdlib.h>: the toolchain has none
+# the site / firmware.json
+tagline = "two DJ decks and a mixer from a rekordbox USB drive"
+repo = ""
+licence = "MPL-2.0"
+credits = "Built on fm1-base and felucca-bsp (Felucca by Leo Kuroshita, Hügelton Instruments); the players are Foton Decks' (Foton)."
+author = "Francisco Outón"
+description = "DJ-FM 1500 turns the M-VAVE FM-1 into two DJ decks with a mixer: it plays the MP3s of a rekordbox USB drive (through a powered OTG Y-cable) with waveforms, beat grids, sync, loops, beat jump, hot cues, EQ, filter and effects, and over WiFi it appears as players on a Pro DJ Link network for lighting software to follow. Compatible with Pro DJ Link; not affiliated with or endorsed by AlphaTheta / Pioneer DJ or M-VAVE."
+tags = ["utility", "controller"]
+install = ""
+site = "https://dj-fm.app"
+screenshot = ""

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "fotondeck",
+  "name": "DJ-FM 1500",
+  "author": "Francisco Outón",
+  "license": "MPL-2.0",
+  "tagline": "two DJ decks and a mixer from a rekordbox USB drive",
+  "description": "DJ-FM 1500 turns the M-VAVE FM-1 into two DJ decks with a mixer: it plays the MP3s of a rekordbox USB drive (through a powered OTG Y-cable) with waveforms, beat grids, sync, loops, beat jump, hot cues, EQ, filter and effects, and over WiFi it appears as players on a Pro DJ Link network for lighting software to follow. Compatible with Pro DJ Link; not affiliated with or endorsed by AlphaTheta / Pioneer DJ or M-VAVE.",
+  "tags": ["utility", "controller"],
+  "site": "https://dj-fm.app",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["usb-midi-host", "wifi", "screen-reader"]
+  },
+  "credits": "Built on fm1-base and felucca-bsp (Felucca by Leo Kuroshita, Hügelton Instruments); the players are Foton Decks' (Foton)."
+}

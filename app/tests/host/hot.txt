@@ -1,0 +1,68 @@
+# HOT CUE mode (ARP): F# G# A# C C# D D# E of a deck's octave are hot cues 1 .. 8: none, set here; set, the deck goes there
+# playing; REC held, cleared. PLAY and REC no longer play or cue (the keys do).
+wait 2600
+tap GLO
+turn SELECT 9
+turn PRESET 1
+tap SAVE
+turn SELECT -9
+tap HOME
+usbdisk app/build/disks/fat32_mbr.dmg
+wait 300
+expect lib 2
+tap HOME
+wait 100
+tap OCT-
+wait 300
+expect loaded >0
+tap HOME
+wait 100
+# paused, the nudge keys search finely: B (6) a touch, 10 ms on; held a second more, on at half speed; A (4) back
+tapkey 6
+wait 50
+expect playing 0
+expect position 10
+key 6 down
+wait 1000
+key 6 up
+wait 50
+expect position >250
+expect position <500
+tapkey 4
+tapkey 4
+wait 50
+expect position >230
+expect position <480
+# the PLAY button does not play
+tap PLAY
+wait 100
+expect playing 0
+tap PLAY
+tap ARP
+wait 50
+expect hotmode 1
+# the test track brings rekordbox's hot cue A (30 s): key F# (1) goes there, playing
+expect hot_set 1
+tapkey 1
+wait 300
+expect playing 1
+expect position >30000
+expect position <31000
+shot hot.png
+# key G# (3): hot cue 2 set here; a second later the key again: back there
+tapkey 3
+wait 1000
+expect hot_set 3
+tapkey 3
+wait 100
+expect playing 1
+expect position <31200
+# REC held + F#: hot cue 1 cleared (and no memory point added by REC)
+press REC
+tapkey 1
+release REC
+wait 50
+expect hot_set 2
+tap ARP
+wait 50
+expect hotmode 0
