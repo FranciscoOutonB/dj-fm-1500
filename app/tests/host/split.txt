@@ -1,0 +1,29 @@
+# the output split for a cue (SETTINGS, OUTPUT): EDIT puts the deck in focus in the cue side; stereo: refused
+wait 2600
+expect split 0
+tap EDIT
+wait 100
+expect cue1 0
+tap GLO
+turn SELECT 5
+turn PRESET 1
+wait 100
+expect split 1
+shot split_set.png
+turn SELECT -5
+tap HOME
+wait 100
+expect page 0
+tap EDIT
+wait 100
+expect cue1 1
+expect cue2 0
+shot split.png
+tap OCT+
+wait 100
+tap EDIT
+wait 100
+expect cue2 1
+tap EDIT
+wait 100
+expect cue2 0

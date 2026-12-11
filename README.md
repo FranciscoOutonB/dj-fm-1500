@@ -100,8 +100,14 @@ players. `usbdisk FILE` in a script plugs a drive image in.
   | REC | a memory point here |
   | HOME | DECKS / BROWSE |
   | GLO | SETTINGS, again DIAG |
-  | PLAY, EDIT | nothing yet (play and cue are the keys') |
+  | EDIT | CUE: the deck in the headphones' side of a split output (below) |
+  | PLAY | nothing yet (play and cue are the keys') |
 
+- **Split output, for a cue** (SETTINGS, the OUTPUT row): STEREO, or the FM-1's one stereo output split in two mono
+  sides, L CUE / R MASTER (or the other way round), for a splitter cable: one side to the headphones, the other to
+  the speakers. EDIT puts the deck in focus in the cue side (CUE on the deck, EDIT lit), heard there before its
+  fader, after its EQ and filter; with no deck's CUE on, the cue side carries the master too. The effects are heard
+  on the master only.
 - **Hot cues (ARP)**: in HOT CUE mode, F# G# A# C C# D D# E of a deck's octave are hot cues 1-8. A key with a hot
   cue is lit: the deck goes there, playing. A key without one is dim: the hot cue is set here (on the beat, when
   playing). REC held + the key clears it. F, G, A and B stay CUE, PLAY and the nudge. rekordbox's hot cues A-C come
@@ -151,8 +157,8 @@ players. `usbdisk FILE` in a script plugs a drive image in.
   reads. With WiFi joined to a network it has not been measured yet.
 - **The grid and the sound**: rekordbox counts a file with a valid LAME tag from one frame earlier than the others;
   the decks follow that (measured against the beats of 80 tracks). Files from other encoders were not measured.
-- **One stereo output** (the FM-1's): no separate cue / headphones mix yet. A USB audio card as a second output is
-  planned, not done.
+- **One stereo output** (the FM-1's): a cue only by splitting it in two mono sides (OUTPUT, above). A USB audio card
+  as a second output is planned, not done.
 - Hot cues D-H of rekordbox (`PCO2`, in the `.EXT` file) are not read; hot cues and memory points set on the FM-1 are
   not saved to the drive.
 - Only MP3. No artwork.

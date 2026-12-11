@@ -83,8 +83,9 @@ static void scpy(char *d, const char *s, uint32_t size)   /* (strncpy, always en
 #define SET_VER 2u
 typedef struct {
     uint8_t ver, ndecks, first, click, drives, jump, fxwet;   /* (fxwet: the effects' mix, 0..100 %) */
+    uint8_t split;                       /* the output: 0 stereo, 1 left cue / right master, 2 left master / right cue */
 } set_t;
-static set_t set = {SET_VER, 2, 1, 0, 1, 2, 70};   /* (drives 1: USB drives from the start) */
+static set_t set = {SET_VER, 2, 1, 0, 1, 2, 70, 0};   /* (drives 1: USB drives from the start) */
 #define DRIVES_PC_ONCE 2u                /* (kept: the computer for the next start only, then the drives again) */
 
 static void set_save(void) { plat_store_save(OBJ_SET, &set, sizeof set); }
@@ -96,6 +97,7 @@ static void set_load(void)
         s.first = (uint8_t)clamp(s.first, 1, 7 - s.ndecks);
         s.jump = (uint8_t)clamp(s.jump, 0, (int32_t)sizeof JUMPS - 1);
         s.fxwet = (uint8_t)clamp(s.fxwet, 0, 100);
+        s.split = (uint8_t)clamp(s.split, 0, 2);
         /* every start on the USB drives' side; the computer only for the start after MUSIC FROM asked for it (an
          * update, the computer's drive), the next on the drives again */
         if (s.drives == DRIVES_PC_ONCE) {
@@ -1564,7 +1566,7 @@ void app_panic(void) { clk.armed = 0; }
 
 /* --------------------------------------------------------------- input --- */
 /* the settings page's rows (draw_set) */
-enum { SR_PLAYERS, SR_FIRST, SR_CLICK, SR_JUMP, SR_FXMIX, SR_WIFI, SR_SOURCE, SET_ROWS };
+enum { SR_PLAYERS, SR_FIRST, SR_CLICK, SR_JUMP, SR_FXMIX, SR_SPLIT, SR_WIFI, SR_SOURCE, SET_ROWS };
 static int8_t src_pick = -1;          /* MUSIC FROM turned, not yet applied (SAVE): 1 USB drives, 0 the computer */
 static void set_change(int row, int32_t e)
 {
@@ -1588,6 +1590,10 @@ static void set_change(int row, int32_t e)
     case SR_FXMIX:
         set.fxwet = (uint8_t)clamp(set.fxwet + 5 * e, 0, 100);
         fx_wet = set.fxwet * 4096 / 100;
+        break;
+    case SR_SPLIT:
+        set.split = (uint8_t)clamp(set.split + e, 0, 2);
+        mx_split = set.split;
         break;
     case SR_WIFI:
         ui.net_pick = clamp(ui.net_pick + e, 0, 15);
@@ -1965,6 +1971,17 @@ static void input(void)
         }
         app_say("HOT CUES", ui.hot ? "8 KEYS: CUES 1-8" : "OFF: THE KEYS ARE THE DECK");
     }
+    if (down >> B_EDIT & 1u && ui.page == PG_DECKS) {   /* EDIT: the deck in focus in the cue side (the headphones)
+                                                         * of a split output, before its fader */
+        int k = clamp(dk.focus - set.first, 0, AU_VOICES - 1);
+        if (!set.split)
+            app_say("CUE", "NEEDS OUTPUT: SPLIT (GLO)");
+        else {
+            mxc[k].cue = !mxc[k].cue;
+            app_say("CUE", mxc[k].cue ? "ON: IN THE HEADPHONES" : "OFF");
+        }
+        ui.redraw = 1;
+    }
     if (down >> B_LFO & 1u) {            /* LFO: the deck in focus asks to be tempo master */
         lk_request_master(d->number);
         app_say("MASTER", "ASKED");
@@ -2237,7 +2254,7 @@ static uint32_t info_hash(const deck_t *d, int i)
            (uint32_t)d->loop_in << 8 ^ (uint32_t)d->master_tempo << 9 ^ (uint32_t)d->pitch_range << 10 ^
            (uint32_t)d->track.ncues << 12 ^ (uint32_t)au_state(i) << 24 ^ (uint32_t)lib.state << 27 ^
            (i < AU_VOICES ? (uint32_t)rl[i].div << 13 ^ (uint32_t)fxc[i].kind << 17 ^ (uint32_t)fxc[i].on << 19 ^
-                                (uint32_t)ui.fxkey[i] << 21 : 0u);
+                                (uint32_t)ui.fxkey[i] << 21 ^ (uint32_t)(set.split && mxc[i].cue) << 31 : 0u);
 }
 
 static void deck_info(const deck_t *d, int i, int32_t y)
@@ -2273,6 +2290,8 @@ static void deck_info(const deck_t *d, int i, int32_t y)
         x = cv_text(x, 13, &FONT_XS, "SYNC", C_HI) + 5;
     if (d->master_tempo)
         x = cv_text(x, 13, &FONT_XS, "MT", C_HI) + 5;
+    if (set.split && i < AU_VOICES && mxc[i].cue)
+        x = cv_text(x, 13, &FONT_XS, "CUE", C_ORANGE) + 5;
     if (d->has_loop || d->loop_in) {
         q = sput(t, d->loop_in ? "IN" : "LOOP ");
         if (!d->loop_in)
@@ -2583,7 +2602,7 @@ static void draw_net(void)
         cv_begin(240, 36, C_BLACK);      /* (18 rows: the seven fit above the status) */
         for (r = i; r < i + 2 && r < SET_ROWS; r++) {
             static const char *const NAME[SET_ROWS] = {"PLAYERS", "FIRST PLAYER", "METRONOME CLICK", "BEAT JUMP",
-                                                       "FX MIX", "WIFI NETWORK", "MUSIC FROM"};
+                                                       "FX MIX", "OUTPUT", "WIFI NETWORK", "MUSIC FROM"};
             int32_t y = (r - i) * 18, lit = r == ui.set_row;
             uint16_t col = lit ? C_WHITE : C_GRAY;
             if (lit)
@@ -2607,6 +2626,9 @@ static void draw_net(void)
                 break;
             case SR_FXMIX:
                 sput(put_int(t, set.fxwet), "%");
+                break;
+            case SR_SPLIT:
+                sput(t, set.split == 1 ? "L CUE / R MASTER" : set.split == 2 ? "L MASTER / R CUE" : "STEREO");
                 break;
             case SR_SOURCE:
                 if (src_pick >= 0)
@@ -2653,10 +2675,7 @@ static void draw_net(void)
         if (!shown)
             cv_text(10, 20, &FONT_XS, "NO OTHER PLAYERS HEARD", C_DIM);
     }
-    cv_blit(0, 150);
-    cv_begin(240, 18, C_BLACK);
-    cv_text(10, 2, &FONT_XS, "SELECT ROW  PRESET VALUE  SAVE JOIN", C_DIM);
-    cv_blit(0, 198);
+    cv_blit(0, 168);                     /* (under the rows' four strips) */
     footer("NOT AFFILIATED WITH ALPHATHETA/PIONEER DJ", 0);
 }
 
@@ -2766,6 +2785,8 @@ static void lights(void)
         b |= 1u << B_SEL;
     if (d->master_tempo && ui.page == PG_DECKS)
         b |= 1u << B_ENV;
+    if (set.split && ui.page == PG_DECKS && mxc[clamp(dk.focus - set.first, 0, AU_VOICES - 1)].cue)
+        b |= 1u << B_EDIT;
     b |= 1u << (ui.page == PG_DECKS || ui.page == PG_BROWSE ? B_HOME : B_GLO);   /* (DIAG: GLO too) */
     for (i = 0; i < dk.ndecks && i < 2; i++) {   /* each deck's octave */
         const deck_t *x = &dk.deck[i];
@@ -2836,6 +2857,7 @@ void app_ui_init(void)
     cr_init();
     fx_mem = (uint8_t *)keep(FX_BUF);   /* (first in the cache RAM; else the heap's, if it has room; else none) */
     fx_wet = set.fxwet * 4096 / 100;
+    mx_split = set.split;
     decks_setup();
     {
         int k;                           /* the decks' sound first, whole, before WiFi and the library cut the heap up */
@@ -3253,6 +3275,8 @@ int app_expect(const char *what, int *got)
         return 1;
     }
     if (!strcmp(what, "hotmode")) { *got = ui.hot; return 1; }
+    if (!strcmp(what, "split")) { *got = set.split; return 1; }
+    if (!strcmp(what, "cue1") || !strcmp(what, "cue2")) { *got = mxc[what[3] - '1'].cue; return 1; }
     if (!strcmp(what, "hot_set")) { *got = d->track.hot_set; return 1; }
     if (!strcmp(what, "keepalives")) *got = (int)n_ka;
     else if (!strcmp(what, "statuses")) *got = (int)n_status;

@@ -100,8 +100,13 @@ typedef struct {
     volatile int32_t ff;                 /* the filter's frequency, Q12 (2 sin(pi fc / fs)) */
     volatile int8_t fmode;               /* -1 low-pass, 1 high-pass, 0 none */
     volatile int32_t peak;               /* the loudest sample since the screen took it */
+    volatile uint8_t cue;                /* heard in the cue side of a split output, before its fader */
 } mx_ch_t;
-static mx_ch_t mxc[AU_VOICES] = {{4096, {4096, 4096, 4096}, 0, 0, 0}, {4096, {4096, 4096, 4096}, 0, 0, 0}};                         /* AU_VOICES of them (calloc at the first track: the RAM is full) */
+/* the output split in two (the SETTINGS' OUTPUT row): 0 stereo; 1 the left side is the cue (the decks with CUE on,
+ * before their faders, in mono: the headphones) and the right the master in mono (the speakers); 2 the other way
+ * round. With no deck's CUE on, the cue side carries the master too */
+static volatile uint8_t mx_split;
+static mx_ch_t mxc[AU_VOICES] = {{4096, {4096, 4096, 4096}, 0, 0, 0, 0}, {4096, {4096, 4096, 4096}, 0, 0, 0, 0}};                         /* AU_VOICES of them (calloc at the first track: the RAM is full) */
 static int16_t *au_pcm;                  /* a frame decoded (shared) */
 static uint8_t au_in_yield;
 
@@ -842,7 +847,7 @@ static int32_t mx_side(au_t *v, const mx_ch_t *c, int side, int32_t x)
         v->sv_bd[side] += (f * hp) >> 12;
         y = c->fmode < 0 ? v->sv_lo[side] : hp;
     }
-    return ((y >> 2) * c->gain) >> 12;
+    return y >> 2;                       /* (before the fader: mx_out) */
 }
 
 #include "fx.c"                         /* the decks' effects */
@@ -851,9 +856,12 @@ static int32_t mx_side(au_t *v, const mx_ch_t *c, int side, int32_t x)
 static void mx_out(au_t *v, int k, int32_t *lr, int32_t l, int32_t r, uint32_t master_q12)
 {
     mx_ch_t *c = &mxc[k];
-    int32_t a;
+    int32_t a, pre;
     l = mx_side(v, c, 0, l);
     r = mx_side(v, c, 1, r);
+    pre = (l + r) >> 1;                  /* (the cue's: after the EQ and the filter, before the fader) */
+    l = (l * c->gain) >> 12;
+    r = (r * c->gain) >> 12;
     if (fxc[k].kind)
         fx_frame(k, &l, &r);
     a = l < 0 ? -l : l;
@@ -861,6 +869,14 @@ static void mx_out(au_t *v, int k, int32_t *lr, int32_t l, int32_t r, uint32_t m
         a = r < 0 ? -r : r;
     if (a > c->peak)
         c->peak = a;
+    if (mx_split) {
+        int any = mxc[0].cue | mxc[1].cue;
+        int32_t m = (((l + r) >> 1) * (int32_t)master_q12) >> 5;
+        int32_t q = any ? (c->cue ? (pre * (int32_t)master_q12) >> 5 : 0) : m;
+        lr[mx_split == 1 ? 0 : 1] += q;
+        lr[mx_split == 1 ? 1 : 0] += m;
+        return;
+    }
     lr[0] += (l * (int32_t)master_q12) >> 5;
     lr[1] += (r * (int32_t)master_q12) >> 5;
 }
